@@ -59,6 +59,15 @@ public class WorkspaceService {
         return workspace; // 👈 컨트롤러에게 방 정보를 돌려줍니다.
     }
 
+    // 유저가 해당 워크스페이스의 구성원인지 확인 (워크스페이스 전환·WebSocket 접속 권한 검사용)
+    @Transactional(readOnly = true)
+    public boolean isMember(UUID userId, UUID workspaceId) {
+        return userRepository.findById(userId)
+                .map(user -> user.getWorkspaceMembers().stream()
+                        .anyMatch(m -> m.getWorkspace().getId().equals(workspaceId)))
+                .orElse(false);
+    }
+
     @Transactional(readOnly = true)
     public java.util.List<Workspace> getWorkspacesByUser(UUID userId) {
         User user = userRepository.findById(userId)

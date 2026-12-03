@@ -278,6 +278,20 @@ class TestSaveEpisodeFromHistory(unittest.TestCase):
         save_episode_from_history(ws, history)
         self.assertEqual(count_episodes(ws), 0)
 
+    def test_frontend_ai_role_is_accepted(self):
+        """프론트(useChatSession.js)는 AI 메시지를 role 'ai'로 보낸다 — 실제 payload 모양 그대로 검증."""
+        from database.memory_store import save_episode_from_history, load_recent_episodes
+        history = [
+            {"role": "user", "content": "프론트 질문"},
+            {"role": "ai",   "content": "프론트 답변"},
+        ]
+        ws = "ws-save-ep-004"
+        save_episode_from_history(ws, history)
+        eps = load_recent_episodes(ws, limit=5)
+        self.assertEqual(len(eps), 1)
+        self.assertEqual(eps[0]["user"], "프론트 질문")
+        self.assertEqual(eps[0]["ai"],   "프론트 답변")
+
     def test_no_episode_saved_for_empty_history(self):
         from database.memory_store import save_episode_from_history, count_episodes
         ws = "ws-save-ep-003"

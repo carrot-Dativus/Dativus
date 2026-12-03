@@ -24,6 +24,7 @@ from typing import Optional
 from ai_core.router import langgraph_app, RECURSION_LIMIT
 from ai_core.nodes import pop_pending_logs
 from ai_core import tracer as _tracer
+from ai_core.authz import resolve_workspace as _resolve_workspace, WorkspaceAccessDenied, filter_traces_for_workspace as _filter_traces
 from database.graph_store import ensure_constraints as _graph_ensure, save_triples as graph_save_triples
 from ai_core.llms import local_llm as _local_llm
 _graph_ensure()
@@ -242,7 +243,11 @@ async def chat_with_ai_stream(
         token_payload: dict = Depends(verify_token)
 ):
     user_id = token_payload.get("user_id")
-    workspace_id = body.workspace_id or token_payload.get("workspace_id")
+    # 워크스페이스는 토큰 기준. body 값이 토큰과 다르면 거부(다른 팀 데이터 접근 차단).
+    try:
+        workspace_id = _resolve_workspace(body.workspace_id, token_payload)
+    except WorkspaceAccessDenied as e:
+        raise HTTPException(status_code=403, detail=str(e))
     bearer_token = request.headers.get("Authorization", "").replace("Bearer ", "")
 
     async def event_generator():
@@ -596,7 +601,11 @@ def process_and_store_document(file_path: str, filename: str, workspace_id: str,
 
 
 @app.delete("/api/v1/documents")
-async def delete_document_vectors(workspace_id: str, file_name: str):
+async def delete_document_vectors(workspace_id: str, file_name: str, token_payload: dict = Depends(verify_token)):
+    try:
+        workspace_id = _resolve_workspace(workspace_id, token_payload)
+    except WorkspaceAccessDenied as e:
+        raise HTTPException(status_code=403, detail=str(e))
     try:
         collection.delete(
             where={
@@ -626,7 +635,7 @@ class OptimizeRequest(BaseModel):
 
 
 @app.post("/api/v1/prompts/optimize")
-async def optimize_system_prompt(request: OptimizeRequest):
+async def optimize_system_prompt(request: OptimizeRequest, token_payload: dict = Depends(verify_token)):
     print("🧠 [Auto-Optimizer] 오답 노트 분석 및 프롬프트 자가 진화 시작...")
 
     optimizer_llm = ChatGroq(temperature=0, groq_api_key=os.getenv("GROQ_API_KEY"), model_name="llama-3.1-8b-instant")
@@ -755,5 +764,11 @@ async def clear_graph(token_payload: dict = Depends(verify_token)):
 @app.get("/api/v1/traces")
 async def get_traces(n: int = 50, token_payload: dict = Depends(verify_token)):
     """최근 N개 요청 트레이스 반환 (노드 타이밍, 라우팅, 도구 호출 포함)."""
-    records = await asyncio.to_thread(_tracer.load_recent_traces, n)
+    # 다른 워크스페이스의 질문이 노출되지 않도록 토큰의 워크스페이스로 필터링
+    workspace_id = token_payload.get("workspace_id")
+    if not workspace_id:
+        raise HTTPException(status_code=403, detail="토큰에 workspace_id가 없습니다.")
+    n = max(1, min(n, 500))
+    records = await asyncio.to_thread(_tracer.load_recent_traces, 100_000)
+    records = _filter_traces(records, workspace_id)[:n]
     return {"count": len(records), "traces": records}

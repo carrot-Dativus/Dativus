@@ -94,7 +94,8 @@ def save_episode_from_history(workspace_id: str, history_list: list):
     for msg in reversed(history_list):
         role = msg.get("role", "")
         content = (msg.get("content") or "").strip()
-        if role == "assistant" and ai_msg is None:
+        # 프론트는 AI 메시지를 role "ai"로 보낸다 → "assistant"와 함께 인정
+        if role in ("assistant", "ai") and ai_msg is None:
             ai_msg = content[:400]
         elif role == "user" and user_msg is None:
             user_msg = content[:400]

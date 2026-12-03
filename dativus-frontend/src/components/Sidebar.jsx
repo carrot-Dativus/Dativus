@@ -73,6 +73,25 @@ export default function Sidebar({
 }) {
   const navigate = useNavigate();
 
+  // 워크스페이스 전환: 서버에서 해당 팀이 담긴 새 토큰을 받아 교체한 뒤 새로고침
+  // (workspace_id만 바꾸면 토큰 속 workspace_id가 이전 팀으로 남아 데이터가 엇갈림)
+  // 현재 팀을 다시 눌러도 토큰을 새로 받는다 → 예전 방식으로 토큰과 팀이 엇갈린 사용자도 복구 가능
+  const handleSwitchWorkspace = async (targetId) => {
+    try {
+      const res = await apiClient.post(`/api/v1/workspaces/${targetId}/switch`, {});
+      if (!res.ok) {
+        alert('팀 전환에 실패했습니다.');
+        return;
+      }
+      const data = await res.json();
+      localStorage.setItem('token', data.access_token);
+      localStorage.setItem('workspace_id', data.workspace_id);
+      window.location.reload();
+    } catch {
+      alert('팀 전환 중 오류가 발생했습니다.');
+    }
+  };
+
   // ─── 세션 목록 ───
   const [sessions, setSessions] = useState({ teamChannels: [], personalChats: [] });
   const [sessionRefresh, setSessionRefresh] = useState(0);
@@ -618,7 +637,7 @@ export default function Sidebar({
           workspaces.map((ws) => (
             <div
               key={ws.id}
-              onClick={() => { localStorage.setItem('workspace_id', ws.id); window.location.reload(); }}
+              onClick={() => handleSwitchWorkspace(ws.id)}
               style={{
                 padding: '10px 12px', borderRadius: '8px', cursor: 'pointer',
                 backgroundColor: workspaceId === ws.id ? '#111' : '#f9f9f9',

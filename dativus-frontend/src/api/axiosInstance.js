@@ -31,7 +31,8 @@ async function tryRefreshToken() {
   return data.access_token;
 }
 
-async function fetchWithAuth(url, options = {}) {
+// Spring뿐 아니라 FastAPI(전체 URL) 호출에도 쓸 수 있도록 export — 401이면 토큰 갱신 후 한 번 재시도
+export async function fetchWithAuth(url, options = {}) {
   const token = localStorage.getItem('token');
   const headers = {
     'Content-Type': 'application/json',

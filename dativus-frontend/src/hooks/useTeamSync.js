@@ -56,8 +56,13 @@ export function useTeamSync(workspaceId, currentUserId, onTeamMessage) {
         } catch {}
       };
 
-      ws.onclose = () => {
+      ws.onclose = (e) => {
         // destroyed면 재연결 안 함 (StrictMode 이중 실행 방지)
+        // 서버가 권한 문제로 거절한 경우(1003 토큰 무효, 1008 팀 구성원 아님)도 재연결하지 않음
+        if (e.code === 1003 || e.code === 1008) {
+          console.warn('[WS] 서버가 연결을 거절했습니다 (code ' + e.code + ')');
+          return;
+        }
         if (!destroyed) timerRef.current = setTimeout(connect, 3000);
       };
 

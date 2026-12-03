@@ -63,9 +63,11 @@ public class DocumentController {
 
     // 💡 [신규 추가] 쓰레기통 버튼을 눌렀을 때의 삭제 창구 (DELETE)
     @DeleteMapping("/{documentId}")
-    public ResponseEntity<?> deleteDocument(@PathVariable String documentId) {
+    public ResponseEntity<?> deleteDocument(
+            @RequestHeader(value = "Authorization", required = false) String token,
+            @PathVariable String documentId) {
         try {
-            documentService.deleteDocument(documentId);
+            documentService.deleteDocument(documentId, token);
             return ResponseEntity.ok(java.util.Map.of("message", "문서가 성공적으로 삭제되었습니다."));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body("문서 삭제 실패");

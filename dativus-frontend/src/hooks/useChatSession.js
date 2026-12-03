@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { apiClient } from '../api/axiosInstance';
+import { apiClient, fetchWithAuth } from '../api/axiosInstance';
 import { useTeamSync } from './useTeamSync';
 
 const AI_BASE_URL = import.meta.env.VITE_AI_BASE_URL || '';
@@ -256,10 +256,9 @@ export function useChatSession(workspaceId, currentUserId, teamSessionId, privat
     setAgentLogs([]);
     setGraphHitNodes([]);
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${AI_BASE_URL}/api/v1/chat/stream`, {
+      // fetchWithAuth: 토큰이 만료됐으면(401) 갱신 후 한 번 재시도
+      const response = await fetchWithAuth(`${AI_BASE_URL}/api/v1/chat/stream`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({
           query: userQuery,
           session_id: activeSessionId,
@@ -282,6 +281,12 @@ export function useChatSession(workspaceId, currentUserId, teamSessionId, privat
           existing_dashboard: existingDashboard ?? null,
         }),
       });
+
+      if (!response.ok) {
+        const err = new Error(`HTTP ${response.status}`);
+        err.status = response.status;
+        throw err;
+      }
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder('utf-8');
@@ -403,10 +408,15 @@ export function useChatSession(workspaceId, currentUserId, teamSessionId, privat
     } catch (error) {
       console.error('스트리밍 에러:', error);
       if (aiFullText.length === 0) {
+        const errorText =
+          error.status === 401 ? '🚨 로그인이 만료되었습니다. 다시 로그인해 주세요.'
+          : error.status === 403 ? '🚨 이 워크스페이스에 접근할 권한이 없습니다. 팀을 다시 선택해 주세요.'
+          : error.status === 429 ? '🚨 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.'
+          : '🚨 서버 통신 오류 발생!';
         setTargetMsgs(prev => {
-          if (prev.length === 0) return [{ sender: 'ai', text: '🚨 서버 통신 오류 발생!' }];
+          if (prev.length === 0) return [{ sender: 'ai', text: errorText }];
           const newMsgs = [...prev];
-          newMsgs[newMsgs.length - 1].text = '🚨 서버 통신 오류 발생!';
+          newMsgs[newMsgs.length - 1].text = errorText;
           return newMsgs;
         });
       }
@@ -483,10 +493,8 @@ export function useChatSession(workspaceId, currentUserId, teamSessionId, privat
 
   const flushPendingGraph = async () => {
     try {
-      const token = localStorage.getItem('token');
-      const res = await fetch(`${AI_BASE_URL}/api/v1/graph/flush-pending`, {
+      const res = await fetchWithAuth(`${AI_BASE_URL}/api/v1/graph/flush-pending`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` },
       });
       const data = await res.json();
       setGraphPendingCount(null);
