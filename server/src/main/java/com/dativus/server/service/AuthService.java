@@ -53,6 +53,14 @@ public class AuthService {
 
     @Transactional
     public LoginResponse refresh(String refreshTokenValue) {
+        return refresh(refreshTokenValue, null);
+    }
+
+    // preferredWorkspaceId: 프론트가 현재 보고 있는 워크스페이스.
+    // 구성원이면 그 워크스페이스로 토큰을 재발급하고, 아니면 가장 먼저 가입한 워크스페이스로 돌아갑니다.
+    // (재발급 때마다 샌드박스로 돌아가면, 토큰 기준으로 워크스페이스를 판정하는 FastAPI가 403을 냅니다)
+    @Transactional
+    public LoginResponse refresh(String refreshTokenValue, String preferredWorkspaceId) {
         RefreshToken stored = refreshTokenRepository.findByToken(refreshTokenValue)
                 .orElseThrow(() -> new RuntimeException("유효하지 않은 Refresh Token입니다."));
 
@@ -66,10 +74,19 @@ public class AuthService {
 
         String workspaceId = null;
         if (user.getWorkspaceMembers() != null && !user.getWorkspaceMembers().isEmpty()) {
-            workspaceId = user.getWorkspaceMembers().stream()
-                    .min(java.util.Comparator.comparing(com.dativus.server.entity.WorkspaceMember::getJoinedAt))
-                    .map(member -> member.getWorkspace().getId().toString())
-                    .orElse(null);
+            if (preferredWorkspaceId != null && !preferredWorkspaceId.isBlank()) {
+                workspaceId = user.getWorkspaceMembers().stream()
+                        .map(member -> member.getWorkspace().getId().toString())
+                        .filter(preferredWorkspaceId::equals)
+                        .findFirst()
+                        .orElse(null);
+            }
+            if (workspaceId == null) {
+                workspaceId = user.getWorkspaceMembers().stream()
+                        .min(java.util.Comparator.comparing(com.dativus.server.entity.WorkspaceMember::getJoinedAt))
+                        .map(member -> member.getWorkspace().getId().toString())
+                        .orElse(null);
+            }
         }
 
         // 기존 refresh token 교체 (rotation)

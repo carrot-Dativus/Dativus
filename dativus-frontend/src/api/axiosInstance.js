@@ -15,7 +15,8 @@ async function tryRefreshToken() {
   const response = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refresh_token: refreshToken }),
+    // 지금 보고 있는 팀으로 토큰을 재발급받기 위해 workspace_id를 함께 보냄
+    body: JSON.stringify({ refresh_token: refreshToken, workspace_id: localStorage.getItem('workspace_id') }),
   });
 
   if (!response.ok) {
@@ -28,6 +29,8 @@ async function tryRefreshToken() {
   const data = await response.json();
   localStorage.setItem('token', data.access_token);
   localStorage.setItem('refresh_token', data.refresh_token);
+  // 그 팀의 구성원이 아니게 된 경우 서버가 다른 팀으로 발급하므로 화면 상태도 맞춰 둔다
+  if (data.workspace_id) localStorage.setItem('workspace_id', data.workspace_id);
   return data.access_token;
 }
 

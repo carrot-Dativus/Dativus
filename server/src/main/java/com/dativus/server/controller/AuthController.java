@@ -33,7 +33,7 @@ public class AuthController {
             if (refreshToken == null || refreshToken.isBlank()) {
                 return ResponseEntity.status(400).body(Map.of("error", "refresh_token이 필요합니다."));
             }
-            LoginResponse response = authService.refresh(refreshToken);
+            LoginResponse response = authService.refresh(refreshToken, request.get("workspace_id"));
             return ResponseEntity.ok(response);
         } catch (RuntimeException e) {
             return ResponseEntity.status(401).body(Map.of("error", e.getMessage()));
